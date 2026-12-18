@@ -235,6 +235,10 @@ func TestFidelitySystemRunning(t *testing.T) {
 	if !replayShim(t, realStatus171, 0).SystemRunning() {
 		t.Error("SystemRunning should be true for the 1.7.1 `status running` report too")
 	}
+	const realStatus180 = "FIELD               VALUE\nstatus              running\nclient.version      1.8.0\nclient.build        release\nclient.commit       unspecified\nhost.os             Version 27.2.1 (Build 26B131)\nhost.architecture   arm64\nhost.cpus           8\nserver.version      1.8.0\nserver.build        release\nserver.commit       unspecified\nserver.appName      container-apiserver\npaths.appRoot       /Users/<user>/Library/Application Support/com.apple.container/\npaths.installRoot   /opt/homebrew/\npaths.logRoot       \ncontainers.total    1\ncontainers.running  0\nimages.total        43\n"
+	if !replayShim(t, realStatus180, 0).SystemRunning() {
+		t.Error("SystemRunning should be true for the 1.8.0 `status running` report too")
+	}
 	// 1.4.1 with the daemon down: exit 1 and a sentence, no table.
 	if replayShim(t, "apiserver is not running and not registered with launchd\n", 1).SystemRunning() {
 		t.Error("SystemRunning should be false for the 1.4.1 not-running report")
@@ -273,6 +277,11 @@ func TestFidelitySystemStatusJSON(t *testing.T) {
 	const realJSON171 = `{"client":{"appName":"container","build":"release","commit":"unspecified","version":"1.7.1"},"host":{"architecture":"arm64","cpus":8,"operatingSystem":"Version 27.2 (Build 26B123)"},"paths":{"appRoot":"/Users/<user>/Library/Application Support/com.apple.container/","installRoot":"/opt/homebrew/Cellar/container/1.7.1/"},"resources":{"containersRunning":0,"containersTotal":1,"images":38},"server":{"appName":"container-apiserver","build":"release","commit":"unspecified","version":"1.7.1"},"status":"running"}`
 	if st := replayShim(t, realJSON171, 0).SystemStatus(); !st.Running || !st.FromJSON || st.ClientVersion != "1.7.1" || st.ServerVersion != "1.7.1" || st.ContainersTotal != 1 || st.Images != 38 {
 		t.Errorf("the 1.7.1 JSON report should read as running 1.7.1 with 1 container and 38 images: %+v", st)
+	}
+	// So does 1.8.0 (measured 2026-12-18).
+	const realJSON180 = `{"client":{"appName":"container","build":"release","commit":"unspecified","version":"1.8.0"},"host":{"architecture":"arm64","cpus":8,"operatingSystem":"Version 27.2.1 (Build 26B131)"},"paths":{"appRoot":"/Users/<user>/Library/Application Support/com.apple.container/","installRoot":"/opt/homebrew/"},"resources":{"containersRunning":0,"containersTotal":1,"images":43},"server":{"appName":"container-apiserver","build":"release","commit":"unspecified","version":"1.8.0"},"status":"running"}`
+	if st := replayShim(t, realJSON180, 0).SystemStatus(); !st.Running || !st.FromJSON || st.ClientVersion != "1.8.0" || st.ServerVersion != "1.8.0" || st.ContainersTotal != 1 || st.Images != 43 {
+		t.Errorf("the 1.8.0 JSON report should read as running 1.8.0 with 1 container and 43 images: %+v", st)
 	}
 	// Down: exit 1 and `{"status":"unregistered"}`.
 	if st := replayShim(t, "{\"status\":\"unregistered\"}\n", 1).SystemStatus(); st.Running || !st.FromJSON {

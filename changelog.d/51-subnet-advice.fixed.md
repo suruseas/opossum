@@ -1,0 +1,1 @@
+- When `container` 1.8.0 fails to create a network because its `ipam` subnet is not in a private range or is smaller than /30, `up` and `run` now name the subnet and the ranges macOS takes. The runtime's own error does not mention the subnet, and the advice was to check the runtime or remove a stale network.

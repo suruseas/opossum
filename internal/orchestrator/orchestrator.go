@@ -11,6 +11,7 @@ import (
 	"hash/fnv"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -2484,7 +2485,7 @@ func (o *Orchestrator) Up(detach bool, services ...string) (err error) {
 			if ierr := o.interrupted(); ierr != nil {
 				return ierr
 			}
-			return fmt.Errorf("couldn't create network %q for the project: %w\n%s", rn.name, nerr, networkCreateAdvice(rn.name, nerr))
+			return fmt.Errorf("couldn't create network %q for the project: %w\n%s", rn.name, nerr, networkCreateAdvice(rn, nerr))
 		}
 		// Said once it is known: the runtime answers "already exists" for a
 		// network an earlier `up` made, and a line saying it was being created
@@ -8476,7 +8477,7 @@ func (o *Orchestrator) RunOneOff(service string, command []string, opts RunOneOf
 				if o.interrupted() != nil {
 					return runInterrupted("the network for " + service + " was not created")
 				}
-				return fmt.Errorf("couldn't create network %q for the run: %w\n%s", rn.name, err, networkCreateAdvice(rn.name, err))
+				return fmt.Errorf("couldn't create network %q for the run: %w\n%s", rn.name, err, networkCreateAdvice(rn, err))
 			}
 			if rn.internal {
 				o.warnInternalNetwork(rn.name)
@@ -9609,11 +9610,27 @@ func (o *Orchestrator) serviceOfContainer(order []string, cname string) (string,
 
 // networkCreateAdvice is the line that follows a failed `network create`. The runtime's own refusal of a label key
 // (`invalid_label_key_content`: for example a key that starts with `-`, is empty, has an upper-case letter, a `_`, a space or a
-// control character) says what to fix, so the advice names the labels; any other failure
-// keeps the advice about the runtime and a stale network.
-func networkCreateAdvice(name string, err error) string {
+// control character) says what to fix, so the advice names the labels. A subnet macOS cannot make a network on is not named
+// by the runtime (container 1.8.0 says only that the network's helper did not become ready, or exited, and puts the
+// reason in its own log), so the advice names it. Any other failure keeps the advice about the runtime and a stale network.
+func networkCreateAdvice(rn resolvedNetwork, err error) string {
 	if err != nil && strings.Contains(err.Error(), `rawValue: "invalid_label_key`) {
 		return "  fix the label key it names, under `labels:` of that network in the compose file"
 	}
-	return fmt.Sprintf("  check the runtime is healthy (`opossum doctor`); if a stale network with that name exists, remove it with `container network delete %s`", name)
+	if err != nil && strings.Contains(err.Error(), "the helper for network "+rn.name+" ") && !vmnetTakesSubnet(rn.subnets.V4) {
+		return fmt.Sprintf("  the network's `ipam` subnet is %s, and macOS makes a container network only on a subnet of /30 or larger in a private range "+
+			"(10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16); change `subnet:`, or leave it out for the runtime to choose one", rn.subnets.V4)
+	}
+	return fmt.Sprintf("  check the runtime is healthy (`opossum doctor`); if a stale network with that name exists, remove it with `container network delete %s`", rn.name)
+}
+
+// vmnetTakesSubnet says whether macOS's vmnet makes a network on an IPv4 subnet, by the rule container 1.8.0 checks
+// before it asks: a prefix of /30 or shorter, whose first address after the network's own is in a private range. No
+// subnet, and one that does not read as IPv4 CIDR, are not refused here: there is nothing to say about them.
+func vmnetTakesSubnet(subnet string) bool {
+	p, err := netip.ParsePrefix(subnet)
+	if err != nil || !p.Addr().Is4() {
+		return true
+	}
+	return p.Bits() <= 30 && p.Masked().Addr().Next().IsPrivate()
 }
