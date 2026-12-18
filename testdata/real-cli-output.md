@@ -33,13 +33,16 @@ rewritten; what changed is listed here.
   refused with `container with id <name> already exists`, and the name was free within about 0.7 s. Whether 1.7.1 does
   the same was not measured. The volume and the network of such a container could be deleted at once (20 of 20 each).
   With a `delete --force` of the name between the two runs, as opossum makes before it seeds a volume, none of 40 was
-  refused. The fakes free the name at once.
+  refused; in 37 of them the container was already gone when the delete asked. The fakes free the name at once.
 - The wordings OPSM-412, OPSM-502, OPSM-217, OPSM-103 and OPSM-107 read are as on 1.7.1
   (`error-wordings/diagnostics-180.txt`). OPSM-201's was not reached, for the same reason as then.
 - `container stop` of a process that ignores TERM took 5.45 s (5.19 s on 1.7.1), one run.
 - `hello`, `demo` (`examples/compose.yaml`), `app-stack` and `mcp-stack` ran `config → up → ps → logs → down -v`
   with every step exiting 0 (`~/opossum-dogfood/sprint-1218/`; `demo` failed first, because the run had copied
   its compose file without `web/`, and passed in a run of its own with it).
+- `up` on 250 real compose projects (the ones run on 1.7.1, `~/opmprobe/v180/out/final.tsv`): the 97 that came up whole on
+  1.7.1 did on 1.8.0, and one more. 15 gave another result than on 1.7.1 in the first pass, mostly pulls that ran out of
+  time, and were run again, twice each; the totals use those runs. The images are today's, not the ones of 1.7.1's run.
 - Not re-measured on 1.8.0: the numbers in `docs/benchmarks.md`, `host.docker.internal` registered as a DNS domain, and
   the rest of the sections below, which keep the version they name.
 
