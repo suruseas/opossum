@@ -41,8 +41,12 @@ rewritten; what changed is listed here.
   with every step exiting 0 (`~/opossum-dogfood/sprint-1218/`; `demo` failed first, because the run had copied
   its compose file without `web/`, and passed in a run of its own with it).
 - `up` on 250 real compose projects (the ones run on 1.7.1, `~/opmprobe/v180/out/final.tsv`): the 97 that came up whole on
-  1.7.1 did on 1.8.0, and one more. 15 gave another result than on 1.7.1 in the first pass, mostly pulls that ran out of
-  time, and were run again, twice each; the totals use those runs. The images are today's, not the ones of 1.7.1's run.
+  1.7.1 did on 1.8.0, and one more. 15 gave another result than on 1.7.1 in the first pass and were run again, twice each;
+  the totals use those runs. 5 had run out of time, 1 had hit Docker Hub's pull limit, 2 had run while Docker was
+  stopped, 4 gave 1.7.1's result when run again, 2 fail on both but now also for a setting their newer image asks for,
+  and 1 now works (whether through the runtime or a newer image is not known). One of the 5, `aspnet-mssql`, ran out of
+  time again and is counted by two later runs, the first without a limit. The images are today's, not the ones of 1.7.1's
+  run. The binary was built from the working tree just before the advice about a subnet was committed.
 - Not re-measured on 1.8.0: the numbers in `docs/benchmarks.md`, `host.docker.internal` registered as a DNS domain, and
   the rest of the sections below, which keep the version they name.
 
