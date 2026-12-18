@@ -116,3 +116,88 @@ func TestUpRefusesAnExistingNetworkWithAnotherSubnet(t *testing.T) {
 		t.Errorf("no subnet declared, so the network is inspected once (for its mode) and not again for a subnet, got %d: %v", n, log())
 	}
 }
+
+// A subnet macOS makes no network on is refused by the runtime without a word about the subnet (container 1.8.0: the
+// network's helper did not become ready), so the advice names it. A failure the subnet has no part in keeps the advice
+// about the runtime and a stale network, and so does that same failure on a subnet macOS does take.
+func TestARefusedSubnetIsNamedInTheAdvice(t *testing.T) {
+	const subnetAdvice, staleAdvice = "change `subnet:`, or leave it out", "container network delete demo-back"
+	for _, tc := range []struct {
+		name, v4 string
+		env      []string
+		advice   string // the one that must be there; the other must not
+	}{
+		{"a public range", "203.0.113.0/24", nil, subnetAdvice},
+		{"shared address space", "100.64.0.0/24", nil, subnetAdvice},
+		{"just below 172.16.0.0/12", "172.15.255.0/24", nil, subnetAdvice},
+		{"smaller than /30", "10.99.99.0/31", nil, subnetAdvice},
+		{"a public range, and a helper that exited first", "203.0.113.0/24", []string{"NET_HELPER_EXITED=1"}, subnetAdvice},
+		{"just above 172.16.0.0/12", "172.32.0.0/24", nil, subnetAdvice},
+		{"in 192.168.0.0/16, and a helper that did not answer", "192.168.199.0/24", []string{"NET_HELPER_FAIL=1"}, staleAdvice},
+		{"a public range, and another failure", "203.0.113.0/24", []string{"NET_CREATE_FAIL=1"}, staleAdvice},
+		{"a private range, and another failure", "10.7.0.0/24", []string{"NET_CREATE_FAIL=1"}, staleAdvice},
+		{"a private range, and a helper that did not answer", "10.7.0.0/24", []string{"NET_HELPER_FAIL=1"}, staleAdvice},
+		{"a /30, and a helper that did not answer", "172.16.0.0/30", []string{"NET_HELPER_FAIL=1"}, staleAdvice},
+		{"no subnet, and a helper that did not answer", "", []string{"NET_HELPER_FAIL=1"}, staleAdvice},
+	} {
+		for how, start := range map[string]func(*orchestrator.Orchestrator) error{
+			"up": func(o *orchestrator.Orchestrator) error { return o.Up(true) },
+			"run": func(o *orchestrator.Orchestrator) error {
+				return o.RunOneOff("web", []string{"true"}, orchestrator.RunOneOffOptions{})
+			},
+		} {
+			t.Run(tc.name+"/"+how, func(t *testing.T) {
+				rt, _ := fakeShim(t)
+				setShimEnv(rt, tc.env...)
+				err := start(orchestrator.New(ipamProject(tc.v4, ""), rt, "opossum", &bytes.Buffer{}))
+				if err == nil || !strings.Contains(err.Error(), "couldn't create network \"demo-back\"") {
+					t.Fatalf("want the network's failure, got: %v", err)
+				}
+				other := staleAdvice
+				if tc.advice == staleAdvice {
+					other = subnetAdvice
+				} else if !strings.Contains(err.Error(), "subnet is "+tc.v4+",") {
+					t.Errorf("the advice must name the subnet %s, got: %v", tc.v4, err)
+				}
+				if !strings.Contains(err.Error(), tc.advice) || strings.Contains(err.Error(), other) {
+					t.Errorf("want the advice %q and not %q, got: %v", tc.advice, other, err)
+				}
+			})
+		}
+	}
+}
+
+// With two networks, the advice is about the one that failed, not the one before it: that one was made, and is sound.
+func TestARefusedSubnetOnTheSecondNetworkIsTheOneNamed(t *testing.T) {
+	// The other network's own subnet is one macOS takes, so advice about it could not name a subnet.
+	two := func() *compose.Project {
+		p := project("demo", map[string]*compose.Service{
+			"web": {Image: "alpine:3.20", Networks: compose.ServiceNetworks{"aok", "back"}},
+		})
+		p.Networks = map[string]compose.NetworkDecl{
+			"aok":  {IPAM: compose.IPAM{Subnet: "10.7.0.0/24"}},
+			"back": {IPAM: compose.IPAM{Subnet: "203.0.113.0/24"}},
+		}
+		return p
+	}
+	for how, start := range map[string]func(*orchestrator.Orchestrator) error{
+		"up": func(o *orchestrator.Orchestrator) error { return o.Up(true) },
+		"run": func(o *orchestrator.Orchestrator) error {
+			return o.RunOneOff("web", []string{"true"}, orchestrator.RunOneOffOptions{})
+		},
+	} {
+		t.Run(how, func(t *testing.T) {
+			rt, log := fakeShim(t)
+			err := start(orchestrator.New(two(), rt, "opossum", &bytes.Buffer{}))
+			if indexOf(log(), "network create --subnet 10.7.0.0/24 demo-aok") < 0 {
+				t.Fatalf("the sound network must have been made first, got %v", log())
+			}
+			if err == nil || !strings.Contains(err.Error(), "couldn't create network \"demo-back\"") || !strings.Contains(err.Error(), "subnet is 203.0.113.0/24,") {
+				t.Errorf("want the advice about demo-back's subnet, got: %v", err)
+			}
+			if err != nil && strings.Contains(err.Error(), "demo-aok") {
+				t.Errorf("the advice must not be about the network that was made, got: %v", err)
+			}
+		})
+	}
+}

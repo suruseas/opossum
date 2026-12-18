@@ -343,7 +343,7 @@ one it left running because it was up to date as well — and fails with `[OPSM-
 way), and `--wait-timeout <seconds>` bounds the wait in all. Measured against
 docker compose v5.6.1, one service at a time unless said; the opossum rows
 marked ✓ were checked on container 1.6.1 (and, for a service that becomes
-healthy and one that never does, again on 1.7.1), the others against the test
+healthy and one that never does, again on 1.8.0), the others against the test
 stand-in for the runtime:
 
 | Shape | docker compose `up -d --wait` | `opossum up --wait` |

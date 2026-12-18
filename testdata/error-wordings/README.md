@@ -14,6 +14,7 @@ Captured with `container CLI version 1.2.2` (Homebrew formula `1.2.2_1`) on 2026
 | `platform-not-supported-arm64-161.txt` | `Error: image ` + ` does not support ` + `; available: [` + `variant: nil, _rawOS: "linux", _rawArch: "amd64")` (1.6.1: a run that asks for arm64 of a local image built for amd64 alone) | OPSM-412 |
 | `network-aliases-161.txt` | `Error: alias(es) already exist: [` and `Error: hostname(s) already exist: [` (1.6.1: a name or a network alias another container holds, running or stopped), with the rest of what 1.6.1 does with network aliases and opossum's runs | OPSM-502 (the run made again without its aliases) and OPSM-217 |
 | `diagnostics-171.txt` | the OPSM-412, OPSM-502, OPSM-217, OPSM-103 and OPSM-107 wordings again, on 1.7.1, and `up --wait` (the file says which came through opossum) | each one's own code, as on 1.6.1 |
+| `diagnostics-180.txt` | the same wordings again, on 1.8.0 | each one's own code, as on 1.7.1 |
 | `port-attempt-53.txt` | (not reached) | — |
 | `port-attempt-loopback.txt` | (not reached) | — |
 | `volume-in-use.txt` | `in use` | the runtime's wording (`container volume delete` run directly) |

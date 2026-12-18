@@ -201,6 +201,26 @@ case "$1" in
               esac ;;
           esac
         done
+        # A subnet vmnet does not make a network on — smaller than /30, or whose first address is not in 10.0.0.0/8, 172.16.0.0/12 or
+        # 192.168.0.0/16 — ends with the network's helper not answering (container 1.8.0, rc 1, after 20 s on the real one). Read for a
+        # subnet written from its first address, as `10.0.0.0/24`.
+        prev="" sub=""
+        for a in "$@"; do
+          case "$a" in --subnet=*) sub=${a#--subnet=} ;; esac
+          [ "$prev" = --subnet ] && sub=$a
+          prev=$a
+        done
+        if [ -n "$sub" ]; then
+          bad=""
+          case "$sub" in
+            10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) ;;
+            *) bad=1 ;;
+          esac
+          case "$sub" in */31|*/32) bad=1 ;; esac
+          if [ -n "$bad" ]; then
+            printf 'Error: the helper for network %s did not become ready within 20.0 seconds, it may have exited, check `container system logs`\n' "$name" >&2; exit 1
+          fi
+        fi
         # The labels it was made with are what a later `inspect` answers with
         # (one `key=value` per line), where something is being remembered.
         m=$(marker netlabels "$name")
@@ -510,9 +530,9 @@ case "$1" in
             # A side that is not a port or a range is refused as such, the host side first, before the range questions below.
             publish_side_refused host "$host" || exit 1
             publish_side_refused container "$ctr" || exit 1
-            # A range written high-low (`5-1`) and one that starts at 0 or at 1 (`0:80`, `0-1:80`, `1:80`, `01:80`, `127.0.0.1:0:80`; `80:1`, `80-81:1-2`) is refused before the counts are asked,
-            # the host side first and then the container side (container 1.5.0, rc 1: `Error: invalid publish host port range: <host>`,
-            # `Error: invalid publish container port range: <container>`; 2 and above are taken when the range is the right way round and the sides are ports.
+            # A range written high-low (`5-1`) and one that starts at 0 (`0:80`, `0-1:80`, `127.0.0.1:0:80`; `80:0`) is refused before the counts are asked,
+            # the host side first and then the container side (container 1.8.0, rc 1: `Error: invalid publish host port range: <host>`,
+            # `Error: invalid publish container port range: <container>`; 1 and above are taken, where 1.7.1 and earlier refused 1 too, when the range is the right way round and the sides are ports.
             # An empty host is not a 0: the forms with no host port at all were refused above, in the runtime's other words.
             for side in host ctr; do
               case "$side" in host) v=$host ;; *) v=$ctr ;; esac
@@ -522,7 +542,7 @@ case "$1" in
               lo=${v%%-*}; lo=${lo#+}
               case "$lo" in ''|*[!0-9]*) ;; *)
                 lz=${lo#"${lo%%[!0]*}"}
-                case "$lz" in ''|1) printf 'Error: invalid publish %s port range: %s\n' "$([ "$side" = host ] && echo host || echo container)" "$v" >&2; exit 1 ;; esac ;;
+                case "$lz" in '') printf 'Error: invalid publish %s port range: %s\n' "$([ "$side" = host ] && echo host || echo container)" "$v" >&2; exit 1 ;; esac ;;
               esac
             done
             hc=1 cc=1

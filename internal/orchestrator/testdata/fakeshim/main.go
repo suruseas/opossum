@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -535,9 +536,6 @@ func run(args []string) int {
 				fmt.Fprintln(os.Stderr, msg)
 				return 64
 			}
-			if dir := os.Getenv("STATE_DIR"); dir != "" {
-				_ = os.Remove(netGonePath(dir, name))
-			}
 			if !validNetworkName(name) {
 				fmt.Fprintf(os.Stderr, "Error: invalid network name: %s\n", name)
 				return 1
@@ -545,6 +543,9 @@ func run(args []string) int {
 			// $NET_EXISTS is "1" for every network, or a comma-separated list of the
 			// names that are already there.
 			if ex := os.Getenv("NET_EXISTS"); ex == "1" || (ex != "" && slices.Contains(strings.Split(ex, ","), name)) {
+				if dir := os.Getenv("STATE_DIR"); dir != "" {
+					_ = os.Remove(netGonePath(dir, name))
+				}
 				fmt.Fprintf(os.Stderr, "Error: network %s already exists\n", name)
 				return 1
 			}
@@ -566,6 +567,24 @@ func run(args []string) int {
 						return 1
 					}
 				}
+			}
+			// $NET_HELPER_EXITED is the other thing 1.8.0 says of a helper that did not answer: it ended first (from its source).
+			if os.Getenv("NET_HELPER_EXITED") != "" {
+				fmt.Fprintf(os.Stderr, "Error: the helper for network %s exited before it was ready, check `container system logs`\n", name)
+				return 1
+			}
+			// $NET_HELPER_FAIL is the network's helper not answering, on any subnet (container 1.8.0).
+			if os.Getenv("NET_HELPER_FAIL") != "" {
+				fmt.Fprintln(os.Stderr, helperNotReady(name))
+				return 1
+			}
+			// Asked after the labels, and the network is not there afterwards (container 1.8.0).
+			if msg := subnetRefusal(name, args); msg != "" {
+				fmt.Fprintln(os.Stderr, msg)
+				return 1
+			}
+			if dir := os.Getenv("STATE_DIR"); dir != "" {
+				_ = os.Remove(netGonePath(dir, name))
 			}
 			// The labels it was made with are what a later inspect answers with.
 			if dir := os.Getenv("STATE_DIR"); dir != "" {
@@ -1705,6 +1724,30 @@ func stoppedForStats(name string) bool {
 	return false
 }
 
+// subnetRefusal is what `network create --subnet` says of a subnet vmnet does not make a network on — smaller than /30, or whose
+// first address after its own is not in a private range: the network's helper does not answer (container 1.8.0, rc 1; the real one
+// takes 20 s to say it). "" when it is taken.
+func subnetRefusal(name string, args []string) string {
+	subnet := ""
+	for i, a := range args {
+		if v, ok := strings.CutPrefix(a, "--subnet="); ok {
+			subnet = v
+		}
+		if a == "--subnet" && i+1 < len(args) {
+			subnet = args[i+1]
+		}
+	}
+	p, err := netip.ParsePrefix(subnet)
+	if err != nil || (p.Bits() <= 30 && p.Masked().Addr().Next().IsPrivate()) {
+		return ""
+	}
+	return helperNotReady(name)
+}
+
+func helperNotReady(name string) string {
+	return "Error: the helper for network " + name + " did not become ready within 20.0 seconds, it may have exited, check `container system logs`"
+}
+
 // validNetworkName is the rule `container network create` 1.4.1 applies to a
 // network's name: lower-case letters, digits, `.`, `_` and `-`, starting and
 // ending with a letter or digit, at most 63 characters. Anything else is refused
@@ -1916,20 +1959,20 @@ func publishCountsRefused(args []string) (msg string, refused bool) {
 		host, ctr := parts[len(parts)-2], parts[len(parts)-1]
 		// A side that is not a port or a range of ports (a word, a space in it, `1e3`, `0x10`, more than one `-`, a number above 65535, nothing at all in the container side) is
 		// `invalid publish host port: <side>` or `invalid publish container port: <side>`, the host side first (container 1.5.0, measured). A range written high-low is the range
-		// error for its side, with the ones that start at 0 or 1 below, once both sides have been read.
+		// error for its side, with the ones that start at 0 below, once both sides have been read.
 		if m := publishPortRefused("host", host); m != "" {
 			return m, true
 		}
 		if m := publishPortRefused("container", ctr); m != "" {
 			return m, true
 		}
-		// A range written high-low (`5-1`) and one that starts at 0 or at 1 (`0:80`, `0-1:80`, `1:80`, `01:80`, `127.0.0.1:0:80`; `80:1`, `80-81:1-2`) is refused before the counts are asked, the host side
-		// first and then the container side (container 1.5.0, rc 1: `Error: invalid publish host port range: <host>`, `Error: invalid publish container port range: <container>`;
+		// A range written high-low (`5-1`) and one that starts at 0 (`0:80`, `0-1:80`, `127.0.0.1:0:80`; `80:0`) is refused before the counts are asked, the host side
+		// first and then the container side (container 1.8.0, where 1 is taken and 1.7.1 and earlier refused it too, rc 1: `Error: invalid publish host port range: <host>`, `Error: invalid publish container port range: <container>`;
 		//ot copy, as opossum sends none of them).
-		if rangeStartsAtOneOrLess(host) || rangeReversed(host) {
+		if rangeStartsAtZero(host) || rangeReversed(host) {
 			return "Error: invalid publish host port range: " + host, true
 		}
-		if rangeStartsAtOneOrLess(ctr) || rangeReversed(ctr) {
+		if rangeStartsAtZero(ctr) || rangeReversed(ctr) {
 			return "Error: invalid publish container port range: " + ctr, true
 		}
 		if publishCount(host) != publishCount(ctr) {
@@ -1991,8 +2034,8 @@ func publishPortRefused(which, side string) string {
 	return ""
 }
 
-// rangeStartsAtOneOrLess is a side of `-p` (host or container) whose low end is the port 0 or 1, however it is spelled: `0`, `00`,
-// `+0`, `1`, `01`, `0-1`, `1-2`, `00-01` (container 1.5.0 refuses each of them alike). An empty host is not a 0: the forms with no host port at all are refused
+// rangeStartsAtZero is a side of `-p` (host or container) whose low end is the port 0, however it is spelled: `0`, `00`,
+// `+0`, `0-1`, `00-01` (container 1.8.0; 1.7.1 and earlier refuse 1 alike). An empty host is not a 0: the forms with no host port at all are refused
 // before this, in the runtime's other words (publishWithNoHostPort).
 // rangeReversed is a side of `-p` written high-low (`5-1`), which the runtime refuses as the range it is, after the sides have been read as ports.
 func rangeReversed(side string) bool {
@@ -2009,14 +2052,14 @@ func rangeReversed(side string) bool {
 	return errL == nil && errH == nil && l > h
 }
 
-func rangeStartsAtOneOrLess(side string) bool {
+func rangeStartsAtZero(side string) bool {
 	lo, _, _ := strings.Cut(side, "-")
 	lo = strings.TrimPrefix(lo, "+")
 	if lo == "" || strings.Trim(lo, "0123456789") != "" {
 		return false
 	}
 	n, err := strconv.Atoi(lo)
-	return err == nil && n <= 1
+	return err == nil && n < 1
 }
 
 // publishCount is how many ports one side of a `-p` names: `80` is one, `80-82` three.
