@@ -487,15 +487,6 @@ func main() {
 				fmt.Fprintf(os.Stderr, "Error: invalid network name: %s\n", name)
 				os.Exit(1)
 			}
-			// A network deleted, then made again under the same name, is not
-			// gone any more: the mark from an earlier delete is this run's alone.
-			if stateDir != "" {
-				_ = os.Remove(gonePath("network", name))
-			}
-			if msg := subnetRefusal(name, os.Args[1:]); msg != "" {
-				fmt.Fprintln(os.Stderr, msg)
-				os.Exit(1)
-			}
 			// A label the runtime refuses (1.5.0, rc 1; testdata/real-cli-output.md): labelRefusal says which and how.
 			for _, a := range os.Args[1:] {
 				if v, ok := strings.CutPrefix(a, "--label="); ok {
@@ -504,6 +495,16 @@ func main() {
 						os.Exit(1)
 					}
 				}
+			}
+			// Asked after the labels, and the network is not there afterwards (container 1.8.0).
+			if msg := subnetRefusal(name, os.Args[1:]); msg != "" {
+				fmt.Fprintln(os.Stderr, msg)
+				os.Exit(1)
+			}
+			// A network deleted, then made again under the same name, is not
+			// gone any more: the mark from an earlier delete is this run's alone.
+			if stateDir != "" {
+				_ = os.Remove(gonePath("network", name))
 			}
 			if p := netLabelsPath(name); p != "" {
 				var labels []string
@@ -1235,7 +1236,7 @@ func publishCountsRefused(args []string) (msg string, refused bool) {
 		host, ctr := parts[len(parts)-2], parts[len(parts)-1]
 		// A side that is not a port or a range of ports (a word, a space in it, `1e3`, `0x10`, more than one `-`, a number above 65535, nothing at all in the container side) is
 		// `invalid publish host port: <side>` or `invalid publish container port: <side>`, the host side first (container 1.5.0, measured). A range written high-low is the range
-		// error for its side, with the ones that start at 0 or 1 below, once both sides have been read.
+		// error for its side, with the ones that start at 0 below, once both sides have been read.
 		if m := publishPortRefused("host", host); m != "" {
 			return m, true
 		}

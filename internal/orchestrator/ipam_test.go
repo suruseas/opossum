@@ -131,6 +131,9 @@ func TestARefusedSubnetIsNamedInTheAdvice(t *testing.T) {
 		{"shared address space", "100.64.0.0/24", nil, subnetAdvice},
 		{"just below 172.16.0.0/12", "172.15.255.0/24", nil, subnetAdvice},
 		{"smaller than /30", "10.99.99.0/31", nil, subnetAdvice},
+		{"a public range, and a helper that exited first", "203.0.113.0/24", []string{"NET_HELPER_EXITED=1"}, subnetAdvice},
+		{"just above 172.16.0.0/12", "172.32.0.0/24", nil, subnetAdvice},
+		{"in 192.168.0.0/16, and a helper that did not answer", "192.168.199.0/24", []string{"NET_HELPER_FAIL=1"}, staleAdvice},
 		{"a public range, and another failure", "203.0.113.0/24", []string{"NET_CREATE_FAIL=1"}, staleAdvice},
 		{"a private range, and another failure", "10.7.0.0/24", []string{"NET_CREATE_FAIL=1"}, staleAdvice},
 		{"a private range, and a helper that did not answer", "10.7.0.0/24", []string{"NET_HELPER_FAIL=1"}, staleAdvice},
@@ -161,5 +164,40 @@ func TestARefusedSubnetIsNamedInTheAdvice(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// With two networks, the advice is about the one that failed, not the one before it: that one was made, and is sound.
+func TestARefusedSubnetOnTheSecondNetworkIsTheOneNamed(t *testing.T) {
+	// The other network's own subnet is one macOS takes, so advice about it could not name a subnet.
+	two := func() *compose.Project {
+		p := project("demo", map[string]*compose.Service{
+			"web": {Image: "alpine:3.20", Networks: compose.ServiceNetworks{"aok", "back"}},
+		})
+		p.Networks = map[string]compose.NetworkDecl{
+			"aok":  {IPAM: compose.IPAM{Subnet: "10.7.0.0/24"}},
+			"back": {IPAM: compose.IPAM{Subnet: "203.0.113.0/24"}},
+		}
+		return p
+	}
+	for how, start := range map[string]func(*orchestrator.Orchestrator) error{
+		"up": func(o *orchestrator.Orchestrator) error { return o.Up(true) },
+		"run": func(o *orchestrator.Orchestrator) error {
+			return o.RunOneOff("web", []string{"true"}, orchestrator.RunOneOffOptions{})
+		},
+	} {
+		t.Run(how, func(t *testing.T) {
+			rt, log := fakeShim(t)
+			err := start(orchestrator.New(two(), rt, "opossum", &bytes.Buffer{}))
+			if indexOf(log(), "network create --subnet 10.7.0.0/24 demo-aok") < 0 {
+				t.Fatalf("the sound network must have been made first, got %v", log())
+			}
+			if err == nil || !strings.Contains(err.Error(), "couldn't create network \"demo-back\"") || !strings.Contains(err.Error(), "subnet is 203.0.113.0/24,") {
+				t.Errorf("want the advice about demo-back's subnet, got: %v", err)
+			}
+			if err != nil && strings.Contains(err.Error(), "demo-aok") {
+				t.Errorf("the advice must not be about the network that was made, got: %v", err)
+			}
+		})
 	}
 }

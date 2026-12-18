@@ -19,24 +19,27 @@ rewritten; what changed is listed here.
 - Still no exit code for a stopped container in `inspect` or `ls -a`.
 - `make real-conformance` passes (3 tests).
 
-**Measured on 1.8.0 outside the captures:**
+**Measured on 1.8.0 outside the captures** (`~/opossum-dogfood/results/v180-wordings/`)**:**
 - `-p` takes port 1, on either side and at the start of a range (`1:47999`, `1-2:47999-48000`, `48000:1`), which
-  1.5.0 refused. 0 is still refused in the same words. `1-2:5` is now refused for its counts. The fakes say the same.
-- `network create --subnet` of a range that is not private (`203.0.113.0/24`, `100.64.0.0/24`, `172.15.255.0/24`) or is
-  smaller than /30 (`10.99.99.0/31`) fails after 20 s, rc 1, with ``Error: the helper for network <name> did not become
-  ready within 20.0 seconds, it may have exited, check `container system logs` ``. The name can be used again at once.
-  `10.97.0.0/24` and `172.16.0.0/30` are taken. What 1.7.1 does with these was not measured. The fakes say the error,
+  1.5.0 refused. 0 is still refused in the same words, however it is spelled (`0:0`, `5-6:0`, `7:00`, `7:+0`). `1-2:5` is now refused for its counts. The fakes say the same.
+- `network create --subnet` of a range that is not private (`203.0.113.0/24`, `100.64.0.0/24`, `172.15.255.0/24`, `172.32.0.0/24`,
+  `192.169.5.0/24`) or is smaller than /30 (`10.99.99.0/31`, `10.99.99.0/32`) fails after 20 s, rc 1, with ``Error: the helper for network <name> did not become
+  ready within 20.0 seconds, it may have exited, check `container system logs` ``. No network is left, and the
+  name can be used again at once. A label it refuses is said first. `10.97.0.0/24`, `172.16.0.0/30`, `172.20.0.0/24`,
+  `172.31.255.0/24` and `192.168.199.0/24` are taken. Its source has a second wording, for a helper that ended sooner
+  (`exited before it was ready`), which was not reached. What 1.7.1 does with these was not measured. The fakes say the error,
   without the wait.
 - `container run --rm` returns before its container is gone: 12 of 20 runs of the same name made at once after it were
   refused with `container with id <name> already exists`, and the name was free within about 0.7 s. Whether 1.7.1 does
-  the same was not measured. The volume and the network of such a container could be deleted at once (20 of 20 each),
-  and after `delete --force` the name could be used at once (20 of 20). opossum clears the name of a volume's seed with
-  `delete --force` before it uses it. The fakes free the name at once.
+  the same was not measured. The volume and the network of such a container could be deleted at once (20 of 20 each).
+  With a `delete --force` of the name between the two runs, as opossum makes before it seeds a volume, none of 40 was
+  refused. The fakes free the name at once.
 - The wordings OPSM-412, OPSM-502, OPSM-217, OPSM-103 and OPSM-107 read are as on 1.7.1
   (`error-wordings/diagnostics-180.txt`). OPSM-201's was not reached, for the same reason as then.
 - `container stop` of a process that ignores TERM took 5.45 s (5.19 s on 1.7.1), one run.
 - `hello`, `demo` (`examples/compose.yaml`), `app-stack` and `mcp-stack` ran `config → up → ps → logs → down -v`
-  with every step exiting 0 (`~/opossum-dogfood/sprint-1218/`; `demo` in a run of its own, with `web/` beside it).
+  with every step exiting 0 (`~/opossum-dogfood/sprint-1218/`; `demo` failed first, because the run had copied
+  its compose file without `web/`, and passed in a run of its own with it).
 - Not re-measured on 1.8.0: the numbers in `docs/benchmarks.md`, `host.docker.internal` registered as a DNS domain, and
   the rest of the sections below, which keep the version they name.
 

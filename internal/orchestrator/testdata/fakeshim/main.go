@@ -536,9 +536,6 @@ func run(args []string) int {
 				fmt.Fprintln(os.Stderr, msg)
 				return 64
 			}
-			if dir := os.Getenv("STATE_DIR"); dir != "" {
-				_ = os.Remove(netGonePath(dir, name))
-			}
 			if !validNetworkName(name) {
 				fmt.Fprintf(os.Stderr, "Error: invalid network name: %s\n", name)
 				return 1
@@ -546,6 +543,9 @@ func run(args []string) int {
 			// $NET_EXISTS is "1" for every network, or a comma-separated list of the
 			// names that are already there.
 			if ex := os.Getenv("NET_EXISTS"); ex == "1" || (ex != "" && slices.Contains(strings.Split(ex, ","), name)) {
+				if dir := os.Getenv("STATE_DIR"); dir != "" {
+					_ = os.Remove(netGonePath(dir, name))
+				}
 				fmt.Fprintf(os.Stderr, "Error: network %s already exists\n", name)
 				return 1
 			}
@@ -559,15 +559,6 @@ func run(args []string) int {
 				fmt.Fprintln(os.Stderr, "Error: internalError: \"failed to create network\"")
 				return 1
 			}
-			// $NET_HELPER_FAIL is the network's helper not answering, on any subnet (container 1.8.0).
-			if os.Getenv("NET_HELPER_FAIL") != "" {
-				fmt.Fprintln(os.Stderr, helperNotReady(name))
-				return 1
-			}
-			if msg := subnetRefusal(name, args); msg != "" {
-				fmt.Fprintln(os.Stderr, msg)
-				return 1
-			}
 			// A label the runtime refuses (1.5.0, rc 1; testdata/real-cli-output.md): labelRefusal says which and how.
 			for _, a := range args {
 				if v, ok := strings.CutPrefix(a, "--label="); ok {
@@ -576,6 +567,24 @@ func run(args []string) int {
 						return 1
 					}
 				}
+			}
+			// $NET_HELPER_EXITED is the other thing 1.8.0 says of a helper that did not answer: it ended first (from its source).
+			if os.Getenv("NET_HELPER_EXITED") != "" {
+				fmt.Fprintf(os.Stderr, "Error: the helper for network %s exited before it was ready, check `container system logs`\n", name)
+				return 1
+			}
+			// $NET_HELPER_FAIL is the network's helper not answering, on any subnet (container 1.8.0).
+			if os.Getenv("NET_HELPER_FAIL") != "" {
+				fmt.Fprintln(os.Stderr, helperNotReady(name))
+				return 1
+			}
+			// Asked after the labels, and the network is not there afterwards (container 1.8.0).
+			if msg := subnetRefusal(name, args); msg != "" {
+				fmt.Fprintln(os.Stderr, msg)
+				return 1
+			}
+			if dir := os.Getenv("STATE_DIR"); dir != "" {
+				_ = os.Remove(netGonePath(dir, name))
 			}
 			// The labels it was made with are what a later inspect answers with.
 			if dir := os.Getenv("STATE_DIR"); dir != "" {
@@ -1950,7 +1959,7 @@ func publishCountsRefused(args []string) (msg string, refused bool) {
 		host, ctr := parts[len(parts)-2], parts[len(parts)-1]
 		// A side that is not a port or a range of ports (a word, a space in it, `1e3`, `0x10`, more than one `-`, a number above 65535, nothing at all in the container side) is
 		// `invalid publish host port: <side>` or `invalid publish container port: <side>`, the host side first (container 1.5.0, measured). A range written high-low is the range
-		// error for its side, with the ones that start at 0 or 1 below, once both sides have been read.
+		// error for its side, with the ones that start at 0 below, once both sides have been read.
 		if m := publishPortRefused("host", host); m != "" {
 			return m, true
 		}
