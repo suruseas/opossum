@@ -6,6 +6,8 @@ All notable changes to opossum are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-19
+
 ### Added
 
 - `up` and `run` now say when a service maps a name to `host-gateway` in `extra_hosts`: the entry cannot be added to the container, and `${OPOSSUM_HOST_GATEWAY}` is what reaches the host. Before, the only sign was the general note that `extra_hosts` is ignored. The networking guide also shows how to register `host.docker.internal` as a DNS domain for images that have the name built in.
@@ -3001,7 +3003,8 @@ First tagged release. Everything opossum can do so far.
 - `restart` reassigns a container's IP (the runtime does this on `start`); the
   name and config are preserved, so name-based discovery is unaffected.
 
-[Unreleased]: https://github.com/suruseas/opossum/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/suruseas/opossum/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/suruseas/opossum/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/suruseas/opossum/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/suruseas/opossum/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/suruseas/opossum/compare/v0.49.0...v1.0.0
