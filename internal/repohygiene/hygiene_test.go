@@ -63,6 +63,19 @@ func TestOffenseFlagsBuildArtifacts(t *testing.T) {
 		{"further down in the articles", "articles/drafts/next.md", 900, []byte("# Next\n"), "a local file"},
 		{"a directory that merely starts like articles", "articles-for-users/x.md", 900, []byte("# x\n"), ""},
 		{"an articles directory further down", "docs/articles/a.md", 900, []byte("# a\n"), ""},
+		// Settings of a contributor's own tools, ignored at every depth.
+		{"a tool's settings directory", ".claude/settings.local.json", 900, []byte("{}\n"), "a local file"},
+		{"further down in the settings directory", ".claude/worktrees/a/README.md", 900, []byte("# a\n"), "a local file"},
+		{"a settings directory further down", "examples/hello/.claude/settings.json", 900, []byte("{}\n"), "a local file"},
+		{"a tool's notes", "CLAUDE.md", 900, []byte("# Notes\n"), "a local file"},
+		{"a tool's notes further down", "internal/compose/CLAUDE.md", 900, []byte("# Notes\n"), "a local file"},
+		{"a tool's server list", ".mcp.json", 900, []byte("{}\n"), "a local file"},
+		{"a tool's server list further down", "examples/hello/.mcp.json", 900, []byte("{}\n"), "a local file"},
+		{"a file in a directory named like the notes", "docs/CLAUDE.md/a.txt", 900, []byte("a\n"), "a local file"},
+		{"a file named like the settings directory", "docs/.claude", 900, []byte("x\n"), ""},
+		{"a directory that merely starts like it", ".claude-notes/a.md", 900, []byte("# a\n"), ""},
+		{"a name that merely ends like the notes", "docs/ABOUT-CLAUDE.md", 900, []byte("# a\n"), ""},
+		{"a name that merely ends like the server list", "testdata/want.mcp.json", 900, []byte("{}\n"), ""},
 		// The rule is about that directory, not about the word: a script a user runs
 		// is fine wherever users would look for it.
 		{"a script users are meant to run", "examples/run-demo.sh", 900, []byte("#!/bin/sh\n"), ""},
@@ -254,6 +267,9 @@ func TestNoRuleIsStricterAboutCaseThanTheFileSystem(t *testing.T) {
 	for _, tc := range []struct{ rule, lower, upper string }{
 		{"local directory", "scripts/release.sh", "Scripts/release.sh"},
 		{"the other local directory", "articles/launch.md", "Articles/launch.md"},
+		{"a tool's settings directory", ".claude/settings.json", ".Claude/settings.json"},
+		{"a tool's notes", "CLAUDE.md", "Claude.md"},
+		{"a tool's server list", ".mcp.json", ".MCP.json"},
 		{"compose at the top", "compose.yaml", "Compose.yaml"},
 		{"runtime state", ".opossum/mcp/db.json", ".Opossum/mcp/db.json"},
 		{"a throwaway name", "zz_tmp.go", "ZZ_TMP.go"},
