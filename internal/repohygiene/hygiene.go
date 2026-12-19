@@ -301,7 +301,7 @@ func Offense(p string, size int64, head []byte) string {
 	}
 	if s := localSettingOf(p); s != "" {
 		return fmt.Sprintf("%s is a local file, and local files are not tracked.\n"+
-			"  %s is where a tool on your own disk keeps its settings, which can be private; "+
+			"  %s is read by a tool on your own disk, and can be private; "+
 			".gitignore ignores it.\n"+
 			"  Remove it from the index (`git rm --cached %s`); it stays on disk, ignored.",
 			p, s, p)

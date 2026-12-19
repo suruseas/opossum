@@ -72,6 +72,8 @@ func TestOffenseFlagsBuildArtifacts(t *testing.T) {
 		{"a tool's server list", ".mcp.json", 900, []byte("{}\n"), "a local file"},
 		{"a tool's server list further down", "examples/hello/.mcp.json", 900, []byte("{}\n"), "a local file"},
 		{"a file in a directory named like the notes", "docs/CLAUDE.md/a.txt", 900, []byte("a\n"), "a local file"},
+		{"deep above and below the settings directory", "internal/orchestrator/testdata/proj/.claude/worktrees/a/README.md", 900, []byte("# a\n"), "a local file"},
+		{"deep above and below a directory named like the notes", "internal/orchestrator/testdata/CLAUDE.md/a/b.txt", 900, []byte("b\n"), "a local file"},
 		{"a file named like the settings directory", "docs/.claude", 900, []byte("x\n"), ""},
 		{"a directory that merely starts like it", ".claude-notes/a.md", 900, []byte("# a\n"), ""},
 		{"a name that merely ends like the notes", "docs/ABOUT-CLAUDE.md", 900, []byte("# a\n"), ""},

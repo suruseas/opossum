@@ -70,8 +70,17 @@ func TestTheOffenseMessagesKeepEachPieceInItsPlace(t *testing.T) {
 			"examples/hello/.claude/settings.json", 900, []byte("{}\n"),
 			[]string{
 				"examples/hello/.claude/settings.json is a local file, and local files are not tracked.",
-				"  .claude/ is where a tool on your own disk keeps its settings, which can be private; .gitignore ignores it.",
+				"  .claude/ is read by a tool on your own disk, and can be private; .gitignore ignores it.",
 				"Remove it from the index (`git rm --cached examples/hello/.claude/settings.json`)",
+			},
+		},
+		{
+			"a tool's notes name their own entry, not another file's",
+			"docs/CLAUDE.md", 900, []byte("# Notes\n"),
+			[]string{
+				"docs/CLAUDE.md is a local file, and local files are not tracked.",
+				"  CLAUDE.md is read by a tool on your own disk, and can be private; .gitignore ignores it.",
+				"Remove it from the index (`git rm --cached docs/CLAUDE.md`); it stays on disk, ignored.",
 			},
 		},
 		{
@@ -79,7 +88,7 @@ func TestTheOffenseMessagesKeepEachPieceInItsPlace(t *testing.T) {
 			"examples/hello/.mcp.json", 900, []byte("{}\n"),
 			[]string{
 				"examples/hello/.mcp.json is a local file, and local files are not tracked.",
-				"  .mcp.json is where a tool on your own disk keeps its settings",
+				"  .mcp.json is read by a tool on your own disk, and can be private; .gitignore ignores it.",
 				"Remove it from the index (`git rm --cached examples/hello/.mcp.json`)",
 			},
 		},
