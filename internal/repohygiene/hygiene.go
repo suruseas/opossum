@@ -210,6 +210,31 @@ func localDirOf(p string) string {
 	return ""
 }
 
+// localSettings are the settings a contributor's own tools read, spelled as
+// .gitignore spells them: a trailing slash means a directory. They are not
+// anchored there, so they are ignored at every depth, and this matches them at
+// every depth too.
+var localSettings = []string{".claude/", "CLAUDE.md", ".mcp.json"}
+
+// localSettingOf is the entry of localSettings that p is, or is inside, or ""
+// when there is none.
+func localSettingOf(p string) string {
+	segs := strings.Split(p, "/")
+	for _, s := range localSettings {
+		name, isDir := strings.CutSuffix(s, "/")
+		among := segs
+		if isDir {
+			among = segs[:len(segs)-1] // the last one is the file itself
+		}
+		for _, seg := range among {
+			if sameName(seg, name) {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
 // Offense returns a human-readable reason the file should not be tracked, or ""
 // if it's fine. head is the first SniffBytes of the file (or all of it, if
 // shorter); size is the full size, which is why a large file is caught even
@@ -273,6 +298,13 @@ func Offense(p string, size int64, head []byte) string {
 			"  Remove it from the index (`git rm --cached %s`); it stays on disk, ignored. If this is "+
 			"something users of opossum need, it belongs somewhere they would look for it, not here.",
 			p, dir, p)
+	}
+	if s := localSettingOf(p); s != "" {
+		return fmt.Sprintf("%s is a local file, and local files are not tracked.\n"+
+			"  %s is read by a tool on your own disk, and can be private; "+
+			".gitignore ignores it.\n"+
+			"  Remove it from the index (`git rm --cached %s`); it stays on disk, ignored.",
+			p, s, p)
 	}
 	if size > MaxTrackedBytes {
 		return fmt.Sprintf("%s is %d bytes, over the %d-byte limit for a tracked file.\n"+

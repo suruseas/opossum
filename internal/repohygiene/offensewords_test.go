@@ -66,6 +66,33 @@ func TestTheOffenseMessagesKeepEachPieceInItsPlace(t *testing.T) {
 			},
 		},
 		{
+			"a tool's settings name the file, the settings directory and the file again",
+			"examples/hello/.claude/settings.json", 900, []byte("{}\n"),
+			[]string{
+				"examples/hello/.claude/settings.json is a local file, and local files are not tracked.",
+				"  .claude/ is read by a tool on your own disk, and can be private; .gitignore ignores it.",
+				"Remove it from the index (`git rm --cached examples/hello/.claude/settings.json`)",
+			},
+		},
+		{
+			"a tool's notes name their own entry, not another file's",
+			"docs/CLAUDE.md", 900, []byte("# Notes\n"),
+			[]string{
+				"docs/CLAUDE.md is a local file, and local files are not tracked.",
+				"  CLAUDE.md is read by a tool on your own disk, and can be private; .gitignore ignores it.",
+				"Remove it from the index (`git rm --cached docs/CLAUDE.md`); it stays on disk, ignored.",
+			},
+		},
+		{
+			"a tool's settings name the entry that matched, not the first of the list",
+			"examples/hello/.mcp.json", 900, []byte("{}\n"),
+			[]string{
+				"examples/hello/.mcp.json is a local file, and local files are not tracked.",
+				"  .mcp.json is read by a tool on your own disk, and can be private; .gitignore ignores it.",
+				"Remove it from the index (`git rm --cached examples/hello/.mcp.json`)",
+			},
+		},
+		{
 			"a large file names its size and then the limit",
 			"docs/huge.md", repohygiene.MaxTrackedBytes + 1, []byte("# hello"),
 			[]string{
